@@ -2,7 +2,7 @@
 
 First-person view and VR support for **NieR Replicant ver.1.22474487139...** (PC, Steam).
 
-*Mod by S_K_DRILLIO, 2027*
+*Mod by S_K_DRILLIO (AlexandrGreat), 2027*
 
 ## Features
 
