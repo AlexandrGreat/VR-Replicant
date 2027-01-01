@@ -309,7 +309,7 @@ template <class Call> void Intercept(bool indexed, ID3D11DeviceContext* context,
     if (t_nested) return call();
     ++t_nested;
     if (g_look_for_depth) FindDepth(context, count);
-    DrawUi(context, indexed, count, start, base, call);
+    DrawUi(context, indexed, count, start, base, [&] { Mirrored(context, call); });
     --t_nested;
 }
 template <int V> void __stdcall OnDrawIndexed(ID3D11DeviceContext* context, UINT count, UINT start, INT base) {
@@ -384,6 +384,7 @@ DWORD WINAPI WatchTable(LPVOID argument) {
     while (GetTickCount64() < end) {
         for (int round = 0; round < 2000; ++round) {
             void* volatile* table = *reinterpret_cast<void* volatile* volatile*>(context);
+            MirrorWatch(table);
             for (int kind = 0; kind < 4; ++kind) {
                 void* function = table[kSlots[kind]];
                 for (int i = 0; i < kVariants; ++i) {
@@ -411,6 +412,7 @@ void HookSeen() {
     for (int kind = 0; kind < 4; ++kind) {
         for (int i = 0; i < kVariants && g_seen[kind][i]; ++i) HookDrawVariant(kind, g_seen[kind][i]);
     }
+    if (g_mirror_context) HookMirrorsSeen();  // only once the second eye has been asked for
 }
 
 // at every frame of first-person play once the game has been running for a while
@@ -424,6 +426,10 @@ void HookStep(ID3D11Device* device, ID3D11DeviceContext* context, int steady) {
     } else if (watching && g_watch_done) {
         watching = false;
         HookSeen();
+    } else if (!watching && BothEyes() && !g_mirror_context) {  // the functions the second eye needs on top
+        HookMirrors(device, context);
+        StartWatching(context);
+        watching = true;
     } else if (!watching && looks < 3 && (steady == 180 || steady % 1800 == 0)) {  // another place may bring another one
         ++looks;
         StartWatching(context);

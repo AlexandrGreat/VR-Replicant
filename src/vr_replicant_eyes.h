@@ -125,7 +125,7 @@ bool MakeWarp(const Camera& from, const Camera& to, int eye, Warp& warp) {
 
 // one game frame of the first-person view; in stereo the frames alternate between the eyes
 void Publish(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* back, const vr::HmdMatrix34_t& pose,
-             float fov, int eye, bool stereo, const Camera& camera, ID3D11Texture2D* depth) {
+             float fov, int eye, bool stereo, const Camera& camera, ID3D11Texture2D* depth, ID3D11Texture2D* right) {
     if (!g_adapter) {  // the VR thread has to use the same graphics card as the game
         IDXGIDevice* dxgi = nullptr;
         if (SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi)))) {
@@ -143,8 +143,11 @@ void Publish(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D
     if (camera.aspect > 0) image.aspect = camera.aspect;
     const bool fix = stereo && g_depth_fix && depth;
     if (fix) image.depth = CopyDepth(device, context, depth, slot);
+    EyeImage second = image;  // right: the other eye's picture of the same frame, never together with stereo
+    if (right && !CopyEye(device, context, right, 1, second)) right = nullptr;
+    if (right && camera.aspect > 0) second.aspect = camera.aspect;
     context->Flush();
-    EyeImage shown[2] = {image, image};
+    EyeImage shown[2] = {image, right ? second : image};
     if (stereo) {
         g_pending[eye] = image;
         if (!fix) {

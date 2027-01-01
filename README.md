@@ -2,14 +2,14 @@
 
 First-person view and VR support for **NieR Replicant ver.1.22474487139...** (PC, Steam).
 
-*Mod by S_K_DRILLIO (AlexandrGreat), 2027*
+*Mod by S_K_DRILLIO, 2027*
 
 ## Features
 
 - First-person view, optional hiding of the character model
 - SteamVR head tracking (rotation and position) with the game picture sent straight to your eyes
 - Frame shaped to the headset lenses for a sharper picture
-- Stereo 3D (alternate-eye rendering), with an optional depth fix that updates both eyes every frame
+- Three VR modes: mono, alternating-eye 3D (with an optional depth fix) and full 3D that renders both eyes every frame
 - Interface (HUD, subtitles, crosshair, menus) on its own layer, adjustable in size
 - VR motion controllers work as a gamepad
 - Free look in cutscenes (VR)
@@ -30,7 +30,13 @@ This is **not** a native VR port. Read [Known limitations](#known-limitations) f
 2. Copy `vr_replicant.asi` and `openvr_api.dll` into the same folder (after building, they are in `bin`).
 3. For VR, start SteamVR **first**, then the game.
 4. In game press **tilde** (`` ` ``) or hold the right stick, and turn on *First-person view*.
-5. For 3D, turn on *Stereo 3D (VR)* and, if you like, *Stereo depth fix (VR)*.
+5. For 3D, change *VR mode* (it is *Mono* by default):
+
+| VR mode | What it does |
+|---|---|
+| Mono | the same picture for both eyes, fastest |
+| 3D alternating | one eye per frame: cheap, but each eye updates at half rate. *Depth fix* reduces the ghosting |
+| 3D full | both eyes in every frame: the best 3D, noticeably lower frame rate |
 
 To uninstall, delete `vr_replicant.asi`, `openvr_api.dll`, the `vr_replicant*.json`, `.ini` and `.log` files, and `dinput8.dll` (keep the loader if other mods use it).
 
@@ -58,7 +64,9 @@ Layouts for Index, Vive and Windows Mixed Reality are included but **have not be
 ## Known limitations
 
 - The picture is rendered at the game's resolution (1920x1080 in testing), so it is softer than in native VR games, especially vertically.
-- Stereo renders one eye per frame. Each eye updates at half rate, and you may see ghosting or shimmering at object edges. The depth fix reduces it but does not remove it.
+- *3D alternating* renders one eye per frame. Each eye updates at half rate, and you may see ghosting or shimmering at object edges. The depth fix reduces it but does not remove it.
+- *3D full* draws the picture twice and lowers the frame rate.
+- Turning your head may show slight blur or double edges, most likely because the game renders fewer frames than the headset shows.
 - Loading screens show a slight color shift.
 - In places with a fixed camera, shots follow the stick or mouse, not your gaze, and turning your head also turns that direction.
 - Enemy health bars and the item popup in the middle of the screen look narrower than in the flat game.

@@ -25,7 +25,11 @@ vr::IVRSystem* g_system;
 vr::IVROverlay* g_overlay;
 vr::VROverlayHandle_t g_handle;
 ID3D11Texture2D* g_copy;
-volatile bool g_stereo, g_linear;
+volatile bool g_linear;
+enum Mode { kMono, kAlternating, kBothEyes };
+volatile int g_mode = kMono;  // setting: how the two eyes are rendered
+bool Alternating() { return g_mode == kAlternating; }
+bool BothEyes() { return g_mode == kBothEyes; }
 volatile float g_brightness = 0.8f;
 volatile int g_delay = 2;               // g_delay: how many frames the renderer lags behind the camera
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -39,6 +43,7 @@ void** g_present_slot;
 
 struct Shot { vr::HmdMatrix34_t pose; int eye; bool have_pose; float fov; Camera camera; };
 Shot g_shots[3];  // [0] is the latest camera frame, then older ones
+#include "vr_replicant_replay.h"
 #include "vr_replicant_hud.h"
 
 bool Pose(vr::HmdMatrix34_t& out, float predict) {
@@ -81,6 +86,8 @@ void Submit(IDXGISwapChain* swapchain) {
     device->GetImmediateContext(&context);
 
     static int steady;  // frames of first-person play in a row
+    const bool replayed = g_replay;
+    g_replay = false;  // our own commands here are not the game's
     // the first-person view goes straight to the eyes; everything else is shown on a flat screen
     if (g_compositor) {
         D3D11_TEXTURE2D_DESC screen;
@@ -98,20 +105,26 @@ void Submit(IDXGISwapChain* swapchain) {
             InterlockedIncrement(&g_presents);
             g_placed_idle = false;
             g_overlay->HideOverlay(g_handle);
+            g_replay = replayed;
+            ID3D11Texture2D* right = RightPicture(back);
+            g_replay = false;
             AcquireSRWLockShared(&g_scene_depth_lock);
-            Publish(device, context, back, latest.pose, latest.fov, latest.eye, g_stereo, latest.camera, g_scene_depth);
+            Publish(device, context, back, latest.pose, latest.fov, latest.eye, Alternating(), latest.camera, g_scene_depth, right);
             ReleaseSRWLockShared(&g_scene_depth_lock);
-            g_look_for_depth = g_depth_fix && g_stereo;  // once a frame
+            g_look_for_depth = g_depth_fix && Alternating();  // once a frame
             // half a second of play first, so that the hooks do not go in during a loading screen
-            if (g_hud_layer && ++steady > 30) HookStep(device, context, steady);
+            if ((g_hud_layer || BothEyes()) && ++steady > 30) HookStep(device, context, steady);
             PresentHud(context, g_hud_redirect, latest.pose, latest.fov, latest.camera.aspect);
             g_hud_redirect = g_hud_layer;  // for the frame the game records next
+            g_replay = replayed;
+            SetReplay(BothEyes() && g_mirror_context);
             context->Release();
             device->Release();
             back->Release();
             return;
         }
         steady = 0;
+        SetReplay(false);
         Idle();
         PresentHud(context, false, latest.pose, latest.fov, 0.0f);
         HideHud();
@@ -312,6 +325,7 @@ void Shutdown() {
     if (g_present_slot) {
         WriteSlot(reinterpret_cast<void*>(g_present));
         Sleep(200);  // let the render thread leave our code
+        SetReplay(false);
     }
     StopDirect();
     ShutdownHud();

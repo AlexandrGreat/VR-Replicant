@@ -15,8 +15,8 @@ const Item kItems[] = {
     {L"Resume game after teleport", "resume_after_teleport", 1, kNone},
     {L"Hide character model", "hide_model", 1, kNone},
     {L"Frame shaped to lenses (VR)", "lens_shape", 1, kNone},
-    {L"Stereo 3D (VR)", "stereo", 1, kNone},
-    {L"Stereo depth fix (VR)", "depth_fix", 1, kNone},
+    {L"VR mode", "vr_mode", 1, kNone},
+    {L"Depth fix (3D alternating)", "depth_fix", 1, kNone},
     {L"Interface size", "hud_size", 0.1f, kNone},
     {L"Free look in cutscenes (VR)", "cutscene_look", 1, kNone},
     {L"VR controllers", "vr_controllers", 1, kNone},
@@ -179,7 +179,9 @@ void Draw() {
         const Option* option = Find(item.option);
         if (!option) continue;
         wchar_t value[32];
+        static const wchar_t* const kModes[] = {L"Mono", L"3D alternating", L"3D full"};
         if (option->flag) swprintf(value, 32, L"%ls", *option->flag ? L"On" : L"Off");
+        else if (option->integer == &vrscreen::g_mode) swprintf(value, 32, L"%ls", kModes[vrscreen::g_mode]);
         else {
             char number[32];
             snprintf(number, sizeof(number), "%.5g", Value(*option));
@@ -237,6 +239,7 @@ void Change(int direction) {
     const Option* option = item.option ? Find(item.option) : nullptr;
     if (!option) return;
     if (option->flag) *option->flag = !*option->flag;
+    else if (option->integer == &vrscreen::g_mode) vrscreen::g_mode = (vrscreen::g_mode + direction + 3) % 3;  // in a circle
     else Assign(*option, Value(*option) + direction * item.step);
     g_fov = g_fov_flat;
     if (!g_freecam) InterlockedExchange(&g_free_keys, 0);
@@ -260,7 +263,7 @@ void Confirm() {
         case kClose: PanelShow(false); break;
         default: {
             const Option* option = kItems[g_row].option ? Find(kItems[g_row].option) : nullptr;
-            if (option && option->flag) Change(1);
+            if (option && (option->flag || option->integer == &vrscreen::g_mode)) Change(1);
             // the interface layer starts as soon as the game is on screen again
             if (option && option->flag == &vrscreen::g_hud_layer && vrscreen::g_hud_layer) PanelShow(false);
         }

@@ -29,7 +29,7 @@ constexpr float kStickSpeed = 2.6f;     // radians per second at full deflection
 volatile float kEyeDistance = 0.064f;  // distance between the eyes, meters
 volatile bool kCutsceneLook = true;   // look around with your head during cutscenes
 volatile float kNearFlat = 0.05f;      // same without a headset: smaller values break distant shadows
-volatile float kNearClip = 0.01f;      // near clip plane, meters
+volatile float kNearClip = 0.03f;      // near clip plane, meters
 volatile float kHeadReach = 0.2f;      // how far the head can move sideways from the character, meters
 volatile float kPredict = 0.03f;       // headset pose prediction, seconds
 
@@ -217,7 +217,10 @@ void SetLens() {
 void Output(float left[3], float up[3], float ahead[3], float eye[3], vr::HmdMatrix34_t pose, bool tracked,
             bool restarted) {
   // alternate-frame stereo: even frames for the left eye, odd for the right
-    int view_eye = static_cast<int>(++g_frame & 1);
+    // both eyes every frame: the game draws the left one, the mod repeats it for the right one
+    const bool both = vrscreen::BothEyes() && vrscreen::g_compositor;
+    vrscreen::g_eye_shift = kEyeDistance;
+    int view_eye = both ? 0 : static_cast<int>(++g_frame & 1);
     if (view_eye == 0) {  // the left frame sets the camera for the whole pair
         memcpy(g_pair_left, left, sizeof(g_pair_left));
         memcpy(g_pair_up, up, sizeof(g_pair_up));
@@ -226,7 +229,7 @@ void Output(float left[3], float up[3], float ahead[3], float eye[3], vr::HmdMat
         g_pair_pose = pose;
         g_pair_tracked = tracked;
     // with the depth fix every frame has its own camera
-    } else if (vrscreen::g_stereo && !restarted && !(vrscreen::g_depth_fix && vrscreen::g_depth_found)) {
+    } else if (vrscreen::Alternating() && !restarted && !(vrscreen::g_depth_fix && vrscreen::g_depth_found)) {
         memcpy(left, g_pair_left, sizeof(g_pair_left));
         memcpy(up, g_pair_up, sizeof(g_pair_up));
         memcpy(ahead, g_pair_ahead, sizeof(g_pair_ahead));
@@ -245,7 +248,7 @@ void Output(float left[3], float up[3], float ahead[3], float eye[3], vr::HmdMat
     camera.eye_distance = kEyeDistance;
     camera.aspect = LensShape() ? g_near_data[2] : 0.0f;  // 0: the shape of the game picture
     vrscreen::Frame(tracked ? &pose : nullptr, true, Fov(), view_eye, &camera);
-    float side = vrscreen::g_stereo ? (view_eye == 0 ? 0.5f : -0.5f) * kEyeDistance : 0.0f;
+    float side = both || vrscreen::Alternating() ? (view_eye == 0 ? 0.5f : -0.5f) * kEyeDistance : 0.0f;
     for (int row = 0; row < 3; ++row) {
         g_matrix[row * 4 + 0] = left[row];
         g_matrix[row * 4 + 1] = up[row];
@@ -670,15 +673,16 @@ const Option kOptions[] = {
     Session(Flag("free_camera", &g_freecam, false, "free camera (not saved)")),
     Flag("resume_after_teleport", &g_resume_after_teleport, true, "leave free camera after teleport"),
     Flag("hide_model", &g_hide_model, true, "hide character model"),
-    Flag("stereo", &vrscreen::g_stereo, false, "alternate-frame stereo"),
+    Integer("vr_mode", &vrscreen::g_mode, vrscreen::kMono, vrscreen::kBothEyes,
+            "VR mode: 0 mono, 1 3D with alternating eyes, 2 full 3D (both eyes every frame)"),
     Flag("lens_shape", &vrscreen::g_lens_shape, true, "shape the frame to the headset lenses: sharper"),
-    Flag("depth_fix", &vrscreen::g_depth_fix, true, "stereo: update both eyes every frame using depth"),
+    Flag("depth_fix", &vrscreen::g_depth_fix, true, "alternating 3D: update both eyes every frame using depth"),
     Session(Flag("hud_layer", &vrscreen::g_hud_layer, true, "interface layer in the headset (on at every start)")),
     Number("hud_size", &vrscreen::g_hud_size, 1.0f, 0.5f, 2.0f, "size of the interface layer"),
     Flag("cutscene_look", &kCutsceneLook, true, "free look in cutscenes (VR)"),
     Flag("vr_controllers", &vrpad::g_enabled, true, "VR controllers work as a gamepad"),
     // VR
-    Number("near_clip", &kNearClip, 0.01f, 0.005f, 0.5f, "near clip plane in headset, meters"),
+    Number("near_clip", &kNearClip, 0.03f, 0.005f, 0.5f, "near clip plane in headset, meters"),
     Number("brightness", &vrscreen::g_brightness, 0.8f, 0.3f, 1.0f, "headset screen brightness"),
     Flag("linear_color", &vrscreen::g_linear, false, "alternative color mode"),
     Number("screen_distance", &vrscreen::kDistance, 2.0f, 0.5f, 10.0f, "distance to headset screen, meters"),
