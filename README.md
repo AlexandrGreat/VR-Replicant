@@ -14,6 +14,7 @@ First-person view and VR support for **NieR Replicant ver.1.22474487139...** (PC
 - VR motion controllers work as a gamepad
 - Free look in cutscenes (VR)
 - Free camera with character teleport
+- The camera steps back on ladders so that it does not go through the rungs (adjustable)
 - In-game settings panel, saved to `vr_replicant.ini`
 
 This is **not** a native VR port. Read [Known limitations](#known-limitations) first.

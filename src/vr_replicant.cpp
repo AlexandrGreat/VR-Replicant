@@ -31,6 +31,7 @@ volatile bool kCutsceneLook = true;   // look around with your head during cutsc
 volatile float kNearFlat = 0.05f;      // same without a headset: smaller values break distant shadows
 volatile float kNearClip = 0.03f;      // near clip plane, meters
 volatile float kHeadReach = 0.2f;      // how far the head can move sideways from the character, meters
+volatile float kLadderBack = 0.35f;    // on ladders the camera steps back from the character by this much, meters
 volatile float kPredict = 0.03f;       // headset pose prediction, seconds
 
 // ---- offsets from the exe base ----
@@ -277,6 +278,21 @@ void Activate() {
     g_active = true;
 }
 
+// On a ladder the player's current state is StateActionLadder (class known from github.com/Martymoose98/CapgrasDelusion,
+// checked in the game's code). Ordinary jumps are other states. Only the current state counts: the slot 0x10 further on
+// holds a state that was merely asked for, and a ladder can stay there long after.
+constexpr uintptr_t kLadderState = 0xC94180;  // vtable
+constexpr uintptr_t kCurrentState = 0x16200;  // from the player pointer
+
+bool OnLadder(uintptr_t actor) {
+    static bool was;
+    const uintptr_t state = Get<uintptr_t>(actor + kCurrentState);
+    const bool on = state && Get<uintptr_t>(state) == g_base + kLadderState;
+    if (on != was) Log(on ? "Ladder: on" : "Ladder: off");
+    was = on;
+    return on;
+}
+
 // Called by the game once per frame instead of its matrix copy. Returns the matrix to render with.
 extern "C" float* OnCamera(uint8_t* manager) {
     memcpy(g_matrix, manager + 0x240, sizeof(g_matrix));
@@ -393,6 +409,17 @@ extern "C" float* OnCamera(uint8_t* manager) {
 
     float eye[3] = {player[0] + sinf(g_yaw) * g_forward + moved[0], player[1] + g_height + moved[1],
                     player[2] + cosf(g_yaw) * g_forward + moved[2]};
+    {   // step back from a ladder: away from where the character faces, so that looking around changes nothing
+        static float back;  // eased, no jump
+        const bool ladder = kLadderBack > 0.0f && OnLadder(actor);
+        back += ((ladder ? kLadderBack : 0.0f) - back) * fminf(1.0f, dt * 8.0f);
+        const float x = Get<float>(actor + 0x98), z = Get<float>(actor + 0xB8);
+        const float length = sqrtf(x * x + z * z);
+        if (length > 0.5f && length < 1.5f) {
+            eye[0] -= x / length * back;
+            eye[2] -= z / length * back;
+        }
+    }
     if (g_freecam) {
         if (!g_was_free) {  // start flying from where the eyes were
             memcpy(g_free_pos, eye, sizeof(eye));
@@ -695,6 +722,7 @@ const Option kOptions[] = {
     Number("fov_flat", &g_fov_flat, 0.9f, 0.2f, 2.0f, "field of view without headset"),
     Number("height", &g_height, 1.5f, 0.0f, 3.0f, "eye height above character, meters"),
     Number("forward", &g_forward, 0.0f, -1.0f, 1.0f, "camera forward offset, meters"),
+    Number("ladder_back", &kLadderBack, 0.35f, 0.0f, 1.0f, "camera steps back on ladders, meters (0: off)"),
     Number("near_clip_flat", &kNearFlat, 0.05f, 0.005f, 0.5f, "near clip plane without headset, meters"),
     // sensitivity
     Number("sensitivity", &g_sensitivity, 1.0f, 0.2f, 4.0f, "mod look sensitivity, multiplies mouse and stick"),
@@ -712,6 +740,7 @@ float Value(const Option& o) {
 }
 
 void Assign(const Option& o, float value) {
+    value = roundf(value * 10000.0f) / 10000.0f;  // steps add up errors: 0 must not become 7e-09
     value = fmaxf(o.low, fminf(o.high, value));
     if (o.number) *o.number = value;
     else if (o.flag) *o.flag = value >= 0.5f;

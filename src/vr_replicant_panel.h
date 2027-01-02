@@ -36,6 +36,7 @@ const Item kItems[] = {
     {L"Field of view (flat screen)", "fov_flat", 0.05f, kNone},
     {L"Camera height, m", "height", 0.05f, kNone},
     {L"Forward offset, m", "forward", 0.05f, kNone},
+    {L"Ladders: camera back, m", "ladder_back", 0.05f, kNone},
     {L"Near clip, m (flat screen)", "near_clip_flat", 0.01f, kNone},
     {L"SENSITIVITY SETTINGS", nullptr, 0, kNone},
     {L"Look sensitivity (mod multiplier)", "sensitivity", 0.1f, kNone},
